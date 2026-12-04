@@ -6,6 +6,7 @@ Godeps
 *.pprof
 .mcp.json
 .worktrees
+go.work
 go.work.sum
 
 # Compiled avo generator, left behind by `go build` in an _asm module.
