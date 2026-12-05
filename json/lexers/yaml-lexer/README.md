@@ -91,17 +91,22 @@ go-yaml settles most of these and this package inherits the answer; the reasonin
 
 ## Performance
 
-Measured on an AMD Ryzen 7 5800X with `-count=5`, against the previous
+Measured on an AMD Ryzen 7 5800X with `-count=6`, against the previous
 [`goccy/go-yaml`](https://github.com/goccy/go-yaml) engine, over the block-style corpus in
 `testdata/workloads` (`go test -run '^$' -bench BenchmarkYL -benchmem`):
 
 | | sec/op | throughput | B/op | allocs/op |
 |---|---|---|---|---|
-| geomean | **-38.4%** | **+62.3%** | **-72.0%** | **-91.7%** |
+| canada_geometry | -35.0% | +53.9% | -70.4% | -96.8% |
+| citm_catalog | -19.8% | +25.0% | -71.8% | -96.4% |
+| golang_source | -31.7% | +46.5% | -77.0% | -95.6% |
+| twitter_status | -28.5% | +39.9% | -74.2% | -96.0% |
+| geomean | **-29.0%** | **+40.9%** | **-73.5%** | **-96.2%** |
 
-Every row at `p=0.008`. One document separates the two by more than a factor: the minified
-`citm_catalog`, one long flow collection, took the old engine 16.0 s and takes this one
-69 ms.
+Every row at `p<=0.004`, `n=6`. Bytes and allocations do not vary between runs; times vary
+by up to ±20% with machine load. One document separates the two by more than a factor: the
+minified `citm_catalog`, one long flow collection, took the old engine 16.0 s and takes this
+one about 75 ms.
 
 `BenchmarkYLPointer` prices `WithJSONPointer` separately, and `BenchmarkYLCorpus` reads the
 JSON corpus as YAML so both engines see identical bytes.
