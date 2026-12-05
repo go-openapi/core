@@ -18,10 +18,10 @@ import (
 
 // A leading UTF-8 byte order mark.
 //
-// YAML 1.2 allows a document to be prefixed by a BOM, and it is not content. go-yaml does not
-// strip it, and the consequence is not a dirty value but a different parse: the mark becomes the
-// first character of the first token, so "<BOM>{}" comes back as the SCALAR "<BOM>{}" instead of
-// an empty mapping. YL therefore strips it before parsing (walk.go:stripBOM).
+// YAML 1.2 allows a document to be prefixed by a BOM, and it is not content. Read as content, the
+// mark becomes the first character of the first token, so "<BOM>{}" comes back as the SCALAR
+// "<BOM>{}" instead of an empty mapping. go-yaml steps over any run of leading marks, and its
+// offsets still index the caller's bytes.
 //
 // Found by the fuzzer as a JSON-subset divergence — L consumes a leading BOM, so the two lexers
 // disagreed on documents that are valid to both.
@@ -116,9 +116,7 @@ func TestBOMOnlyAtTheStart(t *testing.T) {
 	})
 
 	t.Run("doubled: the offset still lands on the caller's bytes", func(t *testing.T) {
-		// stripBOM takes one mark off and the parser takes the rest, so the bytes this
-		// package adds back and the offset go-yaml reports are counted against different
-		// prefixes. They compose: src[Offset()] is the token either way.
+		// go-yaml steps over both marks, and its offsets count their 6 bytes.
 		src := bomPrefix + bomPrefix + "k: v"
 
 		l := yamllexer.NewWithBytes([]byte(src))

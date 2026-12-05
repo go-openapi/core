@@ -58,6 +58,6 @@ V9D5	reject	Spec Example 8.19. Compact Block Mappings
 W4TN	accept	Spec Example 9.5. Directives Documents
 X38W	reject	Aliases in Flow Objects
 XW4D	reject	Various Trailing Comments
-ZYU8/1	reject	Directive variants
+ZYU8/1	accept	Directive variants
 ZYU8/2	reject	Directive variants
 ZYU8/3	reject	Directive variants

@@ -31,14 +31,12 @@ func (l *YL) build() {
 		return
 	}
 
-	src := l.stripBOM()
-
 	// WithMergeKeys folds a bare "<<" whatever version the document is read
 	// under. The merge key is a YAML 1.1 type and this lexer reads 1.2, but the
 	// documents it is pointed at were written for tools that never left 1.1 and
 	// spell a merge without the tag. Asking for 1.1 outright would take "0100"
 	// as 64 and "yes" as true with it.
-	tokens := codec.ToJSONTokens(src, parser.WithMergeKeys()).OneDocument()
+	tokens := codec.ToJSONTokens(l.data, parser.WithMergeKeys()).OneDocument()
 
 	for tk := range tokens.Tokens() {
 		if !l.appendToken(tk, tokens.Depth()) {
@@ -74,17 +72,12 @@ func (l *YL) appendToken(tk codec.JSONToken, depth int) bool {
 
 	e := emit{tok: jsonToken(tk, value), lvl: depth}
 
-	// go-yaml reports a 0-based byte offset into the source it was given, and a
-	// 1-based line and character column. The mark was taken off before the
-	// parse, so its bytes go back on here: it is 3 bytes and one character, all
-	// of it on line 1.
-	at := uint64(max(tk.At.Offset(), 0))
-	e.off = at + uint64(l.bomBytes) //nolint:gosec // bomBytes is 0 or 3
+	// go-yaml returns a 0-based byte offset into the caller's bytes, and a
+	// 1-based line and character column. It steps over a leading byte order
+	// mark: the mark's 3 bytes count in the offset, and the mark takes no column.
+	e.off = uint64(max(tk.At.Offset(), 0))
 	e.line = int(tk.At.Line)
 	e.col = int(tk.At.Column)
-	if l.bomBytes > 0 && e.line == 1 {
-		e.col++
-	}
 
 	l.toks = append(l.toks, e)
 

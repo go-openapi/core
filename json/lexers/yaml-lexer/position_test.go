@@ -17,14 +17,9 @@ import (
 
 // Source positions (Line/Column/Offset).
 //
-// Block collections have no "{" / "[" / "}" / "]" characters, so the parser has no token to point a
-// container delimiter at: it hands us the first entry's separator (the ":" of the first pair, the
-// "-" of the first item) as the node's Start, and nothing at all as its End. Used literally that
-// put the opening delimiter AFTER the key it precedes and the closing one at line 0 column 0 —
-// so a consumer laying tokens out by position had to sort them back and discard the closers.
-//
-// walk.go:patchBlockSpan gives them the span of what they enclose instead. These tests pin that,
-// and pin that FLOW collections keep their real delimiter positions untouched.
+// Block collections have no "{" / "[" / "}" / "]" characters. codec.JSONTokens opens a block
+// collection on its first token and closes it just past the last byte it encloses. These tests
+// pin that, and pin that FLOW collections keep their real delimiter positions.
 
 // posTok is one token with the position YL reported for it.
 type posTok struct {
@@ -58,8 +53,8 @@ func lexPositions(t *testing.T, src string, opts ...yamllexer.Option) []posTok {
 	return out
 }
 
-// TestBlockContainerSpan pins where a block collection's delimiters land: the closing one on the
-// last token it encloses, and the opening one on the collection's own first token.
+// TestBlockContainerSpan pins where a block collection's delimiters land: the closing one just
+// past the last byte it encloses, and the opening one on the collection's own first token.
 //
 // A block mapping writes no character of its own, so it opens on its first key. A block sequence
 // writes the "-", and go-yaml points at that -- one column left of the element, and still ahead
@@ -76,8 +71,8 @@ func TestBlockContainerSpan(t *testing.T) {
 			`L2C10 string("Petstore")`,
 			`L3C3 key("version")`,
 			`L3C12 number("1")`,
-			`L3C12 delimiter("")`, // /info closes on its last token
-			`L3C12 delimiter("")`, // root closes there too
+			`L3C13 delimiter("")`, // /info closes just past the "1"
+			`L3C13 delimiter("")`, // root closes there too
 		}, render(got))
 	})
 
@@ -90,8 +85,8 @@ func TestBlockContainerSpan(t *testing.T) {
 			`L2C3 delimiter("")`, // opens on the "-" the sequence is written with
 			`L2C5 string("http")`,
 			`L3C5 string("https")`,
-			`L3C5 delimiter("")`,
-			`L3C5 delimiter("")`,
+			`L3C10 delimiter("")`, // just past "https"
+			`L3C10 delimiter("")`,
 		}, render(got))
 	})
 }
@@ -108,7 +103,7 @@ func TestFlowContainerPositionsUnchanged(t *testing.T) {
 		`L1C8 string("a")`,
 		`L1C11 string("b")`,
 		`L1C12 delimiter("")`, // the real "]"
-		`L1C12 delimiter("")`,
+		`L1C13 delimiter("")`, // the root block mapping closes just past the "]"
 	}, render(got))
 
 	t.Run("flow mapping", func(t *testing.T) {
@@ -264,9 +259,8 @@ func TestPositionsOverTheWholeSuite(t *testing.T) {
 	t.Logf("ordering checked on %d documents, %d skipped for aliases", checked, skipped)
 }
 
-// TestBOMPositions pins that stripping a leading byte order mark does not shift the positions
-// YL reports: the parser sees the input without the mark, so every position it hands back has to
-// be put back on the caller's coordinates (walk.go:stripBOM).
+// TestBOMPositions pins the positions YL returns past a leading byte order mark. go-yaml steps
+// over the mark: its 3 bytes count in every offset, and it takes no column.
 func TestBOMPositions(t *testing.T) {
 	const bom = "\uFEFF"
 
@@ -277,23 +271,18 @@ func TestBOMPositions(t *testing.T) {
 
 		for i := range withBOM {
 			assert.Equalf(t, without[i].off+uint64(len(bom)), withBOM[i].off,
-				"token %d: offset must account for the stripped mark", i)
+				"token %d: offset must count the mark's bytes", i)
 		}
 	})
 
-	t.Run("columns shift on line 1 only", func(t *testing.T) {
+	t.Run("the mark takes no column", func(t *testing.T) {
 		withBOM := lexPositions(t, bom+"a: 1\nb: 2\n")
 		without := lexPositions(t, "a: 1\nb: 2\n")
 		require.Len(t, withBOM, len(without))
 
 		for i := range withBOM {
 			assert.Equalf(t, without[i].line, withBOM[i].line, "token %d: line must not move", i)
-
-			want := without[i].col
-			if without[i].line == 1 {
-				want++ // the mark is one character, and it is on line 1
-			}
-			assert.Equalf(t, want, withBOM[i].col, "token %d: column", i)
+			assert.Equalf(t, without[i].col, withBOM[i].col, "token %d: column must not move", i)
 		}
 	})
 
