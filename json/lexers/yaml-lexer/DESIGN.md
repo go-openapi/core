@@ -149,7 +149,7 @@ Two properties a consumer may rely on, both held by tests:
   determinism, reset-equivalence, well-formed-on-accept (a pushdown grammar check) and the
   JSON-subset differential. It found four defects in go-yaml during the port, three of them
   through the well-formedness check.
-- **`zz_bench_test.go`** — throughput and allocation over the corpus, flow and block, plus the
+- **`bench_test.go`** — throughput and allocation over the corpus, flow and block, plus the
   price of `WithJSONPointer`.
 
 ## 9. Map of the source
