@@ -47,7 +47,7 @@ func BenchmarkYLCorpus(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				l := yamllexer.NewWithBytes(wl.Data)
-				for range l.Tokens() { //nolint:revive // draining is the measurement
+				for range l.Tokens() {
 				}
 				if !l.Ok() {
 					b.Fatal(l.Err())
@@ -138,7 +138,7 @@ func BenchmarkYLPointer(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
 					l := yamllexer.NewWithBytes(wl.Data, tc.opts...)
-					for range l.Tokens() { //nolint:revive // draining is the measurement
+					for range l.Tokens() {
 					}
 					if !l.Ok() {
 						b.Fatal(l.Err())

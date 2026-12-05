@@ -87,7 +87,7 @@ func TestComplexKeysStillRejected(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				l := yamllexer.NewWithBytes([]byte(tc.src))
-				for range l.Tokens() { //nolint:revive // draining is the point
+				for range l.Tokens() {
 				}
 				require.Error(t, l.Err(), "a collection key must be rejected")
 				assert.ErrorIs(t, l.Err(), yamllexer.ErrComplexKey)
@@ -98,7 +98,7 @@ func TestComplexKeysStillRejected(t *testing.T) {
 	t.Run("through an alias", func(t *testing.T) {
 		// The key is an alias, and only resolving it reveals a sequence
 		l := yamllexer.NewWithBytes([]byte("d: &a [x]\nm:\n  *a : v\n"))
-		for range l.Tokens() { //nolint:revive // draining is the point
+		for range l.Tokens() {
 		}
 		require.Error(t, l.Err())
 		assert.ErrorIs(t, l.Err(), yamllexer.ErrComplexKey)
@@ -140,7 +140,7 @@ func TestResolvedKeyPosition(t *testing.T) {
 // than recursing: the guard is shared with the alias-cycle machinery.
 func TestResolvedKeyCycleIsRejected(t *testing.T) {
 	l := yamllexer.NewWithBytes([]byte("&a *a : v\n"))
-	for range l.Tokens() { //nolint:revive // draining is the point
+	for range l.Tokens() {
 	}
 	assert.Error(t, l.Err(), "a self-referential key must not recurse")
 }

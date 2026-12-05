@@ -95,7 +95,7 @@ func TestBOMOnlyAtTheStart(t *testing.T) {
 		// inside a line is not a character a node may hold. The old parser read it as content;
 		// go-yaml refuses the document.
 		l := yamllexer.NewWithBytes([]byte("a: " + bomPrefix + "x\n"))
-		for range l.Tokens() { //nolint:revive // the error state is what is under test
+		for range l.Tokens() {
 		}
 		assert.Error(t, l.Err())
 	})

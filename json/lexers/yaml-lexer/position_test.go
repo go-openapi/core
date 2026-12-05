@@ -303,7 +303,7 @@ func TestBOMPositions(t *testing.T) {
 		// this asserted the position it reported; go-yaml refuses the document, so there
 		// is no position to check.
 		l := yamllexer.NewWithBytes([]byte("a: " + bom + "x\n"))
-		for range l.Tokens() { //nolint:revive // the error state is what is under test
+		for range l.Tokens() {
 		}
 		assert.Error(t, l.Err())
 	})

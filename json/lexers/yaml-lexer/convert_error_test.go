@@ -32,7 +32,7 @@ func TestConvertErrorNamesEachRefusal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := yamllexer.NewWithBytes([]byte(tc.src))
-			for range l.Tokens() { //nolint:revive // the error state is what is under test
+			for range l.Tokens() {
 			}
 
 			assert.ErrorIsf(t, l.Err(), tc.want, "%q reported %v", tc.src, l.Err())

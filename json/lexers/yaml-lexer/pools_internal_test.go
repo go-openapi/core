@@ -21,7 +21,7 @@ func TestResetDropsReferences(t *testing.T) {
 	)
 
 	l := NewWithBytes([]byte(long))
-	for range l.Tokens() { //nolint:revive // draining the stream is the point
+	for range l.Tokens() {
 	}
 	require.NoError(t, l.Err())
 	require.NotEmpty(t, l.toks)
@@ -30,7 +30,7 @@ func TestResetDropsReferences(t *testing.T) {
 
 	// a shorter document: its build leaves the long document's entries in the retained capacity
 	l.ResetWithBytes([]byte(short))
-	for range l.Tokens() { //nolint:revive // draining the stream is the point
+	for range l.Tokens() {
 	}
 	require.NoError(t, l.Err())
 	require.Less(
