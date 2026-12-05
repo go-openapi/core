@@ -24,8 +24,12 @@ const (
 	// as a key via the "? :" explicit-key syntax): JSON object keys must be strings.
 	ErrComplexKey Error = "YAML mapping key is not a scalar, but JSON object keys must be strings"
 
-	// ErrInvalidNumber is returned when a node goccy typed as a number cannot be
+	// ErrInvalidNumber was returned when a node the parser typed as a number could not be
 	// normalised to a JSON number.
+	//
+	// Deprecated: nothing produces it. go-yaml decides what a scalar is worth in JSON and
+	// keeps the digits the document wrote wherever JSON spells the number the same way, so
+	// there is no separate normalisation step to fail.
 	ErrInvalidNumber Error = "YAML number cannot be represented as a JSON number"
 
 	// ErrMaxTokens is returned when the total number of emitted tokens exceeds the
@@ -39,16 +43,14 @@ const (
 	// ErrUnknownAnchor is returned when an alias references an anchor that was never defined.
 	ErrUnknownAnchor Error = "YAML alias references an unknown anchor"
 
-	// ErrUnsupportedNode is returned for an AST node kind the lexer does not handle.
+	// ErrUnsupportedNode was returned for an AST node kind the lexer did not handle.
+	//
+	// Deprecated: nothing produces it. This package no longer walks an AST; it reads the
+	// JSON tokens go-yaml hands over, and a construct JSON cannot hold is refused there.
 	ErrUnsupportedNode Error = "unsupported YAML node"
 )
 
-// parseError wraps an error reported by the goccy parser.
+// parseError wraps an error reported by the YAML parser.
 func parseError(err error) error {
 	return fmt.Errorf("YAML parse error: %w", err)
-}
-
-// parsePanic wraps a value recovered from a panic in the goccy parser.
-func parsePanic(r any) error {
-	return fmt.Errorf("YAML parse panic: %v", r)
 }

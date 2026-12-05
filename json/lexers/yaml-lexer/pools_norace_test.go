@@ -21,7 +21,7 @@ const docPool = "a:\n  - 1\n  - -2\nb: true\n"
 // [pools.PoolRedeemable] hands out a cached redeem closure instead of building one per borrow.
 //
 // The cycle measured here stops short of lexing, and that is not an oversight. Unlike the JSON lexer, YL cannot make
-// a full borrow→lex→redeem cycle allocation-free: build hands the source to goccy/go-yaml, which allocates a fresh
+// a full borrow→lex→redeem cycle allocation-free: build hands the source to go-yaml, which allocates a fresh
 // AST for every parse. What the pool amortizes is the YL and the capacity of its token slice.
 //
 // It is gated to non-race builds: testing.AllocsPerRun is unreliable under -race (the race detector instruments

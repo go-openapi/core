@@ -71,12 +71,12 @@ func TestResolvedScalarKeys(t *testing.T) {
 // TestComplexKeysStillRejected pins the boundary: a key that denotes a collection is outside the
 // JSON data model however many wrappers are peeled off it.
 //
-// Which error you get depends on how the key is written, and that is worth recording. Written
-// out directly, goccy refuses the document before we see it ("found an invalid key for this
-// map"), so ErrComplexKey is unreachable for those. It is reached through INDIRECTION — an alias
-// naming a collection — where goccy is happy and only our JSON-shaped model objects.
+// Every spelling now reports ErrComplexKey. go-yaml refuses a collection key under
+// WithJSONCompatible and says which construct it refused, and convertError names that; goccy
+// refused the written-out forms with a generic parse error before this package saw them, so
+// ErrComplexKey used to be reachable only through an alias naming a collection.
 func TestComplexKeysStillRejected(t *testing.T) {
-	t.Run("rejected upstream, before our walk", func(t *testing.T) {
+	t.Run("written out", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			src  string
@@ -90,14 +90,13 @@ func TestComplexKeysStillRejected(t *testing.T) {
 				for range l.Tokens() { //nolint:revive // draining is the point
 				}
 				require.Error(t, l.Err(), "a collection key must be rejected")
-				assert.NotErrorIs(t, l.Err(), yamllexer.ErrComplexKey,
-					"goccy rejects these at parse time, so our own guard never runs")
+				assert.ErrorIs(t, l.Err(), yamllexer.ErrComplexKey)
 			})
 		}
 	})
 
-	t.Run("rejected by our model", func(t *testing.T) {
-		// goccy parses this happily: the key is an alias, and only resolving it reveals a sequence
+	t.Run("through an alias", func(t *testing.T) {
+		// The key is an alias, and only resolving it reveals a sequence
 		l := yamllexer.NewWithBytes([]byte("d: &a [x]\nm:\n  *a : v\n"))
 		for range l.Tokens() { //nolint:revive // draining is the point
 		}
@@ -116,8 +115,11 @@ func TestResolvedKeyPosition(t *testing.T) {
 	assert.Equal(t, `L1C4 key("k")`, got[1].String(),
 		"the token says \"k\", so it must point at k -- not at the anchor that precedes it")
 
-	t.Run("an alias key points at the anchor definition", func(t *testing.T) {
-		// consistent with alias-expanded VALUES (see walkAlias): the position holds the text
+	t.Run("an alias key points at the alias, not the anchor", func(t *testing.T) {
+		// The old walker re-walked the anchored node to expand an alias, so an expanded
+		// token reported where the anchor was declared. go-yaml hands the alias over
+		// where it stands and this package keeps that position, so a caller locating the
+		// token in the source lands on the "*a" the document wrote.
 		got := lexPositions(t, "d: &a name\nm:\n  *a : v\n")
 		var key posTok
 		for _, p := range got {
@@ -127,9 +129,9 @@ func TestResolvedKeyPosition(t *testing.T) {
 		}
 		assert.Equal(
 			t,
-			1,
+			3,
 			key.line,
-			"reports the anchor site (line 1), not the alias site (line 3)",
+			"reports the alias site (line 3), where the document names the key",
 		)
 	})
 }

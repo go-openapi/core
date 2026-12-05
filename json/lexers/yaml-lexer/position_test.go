@@ -17,7 +17,7 @@ import (
 
 // Source positions (Line/Column/Offset).
 //
-// Block collections have no "{" / "[" / "}" / "]" characters, so goccy has no token to point a
+// Block collections have no "{" / "[" / "}" / "]" characters, so the parser has no token to point a
 // container delimiter at: it hands us the first entry's separator (the ":" of the first pair, the
 // "-" of the first item) as the node's Start, and nothing at all as its End. Used literally that
 // put the opening delimiter AFTER the key it precedes and the closing one at line 0 column 0 —
@@ -58,8 +58,12 @@ func lexPositions(t *testing.T, src string, opts ...yamllexer.Option) []posTok {
 	return out
 }
 
-// TestBlockContainerSpan pins where a block collection's delimiters land: the opening one on the
-// first token it encloses, the closing one on the last.
+// TestBlockContainerSpan pins where a block collection's delimiters land: the closing one on the
+// last token it encloses, and the opening one on the collection's own first token.
+//
+// A block mapping writes no character of its own, so it opens on its first key. A block sequence
+// writes the "-", and go-yaml points at that -- one column left of the element, and still ahead
+// of everything the sequence encloses.
 func TestBlockContainerSpan(t *testing.T) {
 	t.Run("nested block mappings", func(t *testing.T) {
 		got := lexPositions(t, "info:\n  title: Petstore\n  version: 1\n")
@@ -83,7 +87,7 @@ func TestBlockContainerSpan(t *testing.T) {
 		assert.Equal(t, []string{
 			`L1C1 delimiter("")`,
 			`L1C1 key("schemes")`,
-			`L2C5 delimiter("")`, // opens on `http`, not on the "-" before it
+			`L2C3 delimiter("")`, // opens on the "-" the sequence is written with
 			`L2C5 string("http")`,
 			`L3C5 string("https")`,
 			`L3C5 delimiter("")`,
@@ -156,27 +160,22 @@ func TestPositionsAreNonDecreasing(t *testing.T) {
 	}
 }
 
-// TestAliasPositionsStillPointAtTheAnchor documents the one case that stays out of order, so the
-// behaviour is a recorded decision rather than an accident.
+// TestAliasPositionsFollowTheDocument pins that an alias no longer takes the
+// stream out of order.
 //
-// Alias-expanded tokens deliberately report the ANCHOR DEFINITION site (see walkAlias), which is
-// earlier in the document than the alias. A consumer highlighting an alias-bearing document
-// therefore still cannot assume monotonicity.
-func TestAliasPositionsStillPointAtTheAnchor(t *testing.T) {
+// The old walker expanded an alias by re-walking the anchored node, so every token it produced
+// reported the ANCHOR DEFINITION site -- earlier in the document than the alias -- and a consumer
+// could not assume the stream ran forwards. go-yaml hands the alias over where it stands, so the
+// expansion reports the alias site and the whole document is non-decreasing.
+func TestAliasPositionsFollowTheDocument(t *testing.T) {
 	got := lexPositions(t, "defs: &d\n  p: 1\nuse: *d\n")
 
-	var backwards bool
 	prev := posTok{}
 	for _, p := range got {
-		if p.line < prev.line || (p.line == prev.line && p.col < prev.col) {
-			backwards = true
-		}
+		assert.Falsef(t, p.line < prev.line || (p.line == prev.line && p.col < prev.col),
+			"%s goes back before %s", p.String(), prev.String())
 		prev = p
 	}
-
-	assert.True(t, backwards,
-		"expansion still reports the anchor site: if this ever stops being true, the walkAlias "+
-			"doc and the TUI's ordering assumptions both need revisiting")
 }
 
 // TestOffsetTracksPosition pins that Offset moved with Line/Column — it comes from the same
@@ -298,10 +297,14 @@ func TestBOMPositions(t *testing.T) {
 		}
 	})
 
-	t.Run("a mark that is not at the start is content", func(t *testing.T) {
-		// only a LEADING mark is a document prefix; anywhere else U+FEFF is an ordinary character
-		got := lexPositions(t, "a: "+bom+"x\n")
-		require.Len(t, got, 4)
-		assert.Equal(t, bom+"x", got[2].val)
+	t.Run("a mark that is not at the start is refused", func(t *testing.T) {
+		// c-byte-order-mark appears in l-document-prefix and nowhere else, so a mark
+		// inside a line is not a character a node may hold. goccy read it as content and
+		// this asserted the position it reported; go-yaml refuses the document, so there
+		// is no position to check.
+		l := yamllexer.NewWithBytes([]byte("a: " + bom + "x\n"))
+		for range l.Tokens() { //nolint:revive // the error state is what is under test
+		}
+		assert.Error(t, l.Err())
 	})
 }

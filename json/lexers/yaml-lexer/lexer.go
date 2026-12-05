@@ -10,23 +10,22 @@ import (
 	"github.com/go-openapi/core/json/expressions"
 	"github.com/go-openapi/core/json/lexers"
 	"github.com/go-openapi/core/json/lexers/token"
-	"github.com/goccy/go-yaml/ast"
 )
 
 var _ lexers.Lexer = &YL{}
 
 // YL is a lexer for YAML input that yields JSON-compatible tokens ([token.T]).
 //
-// It parses the whole YAML document with goccy/go-yaml, then walks the resolved AST,
-// emitting the same token stream the JSON lexer would produce for the equivalent JSON:
-// object/array delimiters, keys, and scalar values in document order.
+// It converts the document with [github.com/go-openapi/go-yaml/codec.ToJSONTokens], which
+// hands over the JSON a YAML document holds the same values as, and reads that into the same
+// token stream the JSON lexer produces for the equivalent JSON: object/array delimiters, keys,
+// and scalar values in document order.
 //
 // Unlike the JSON lexers, YL is SEMANTIC ONLY (there is no verbatim variant): string and
 // key values are decoded, and YAML-specific constructs (comments, tags, the distinction
-// between block and flow style) are not preserved. An [io.Reader] source is fully buffered
-// (goccy has no streaming parser). Numbers are kept unconverted whenever their YAML
-// spelling is already a valid JSON number; YAML-only spellings (hex, octal, binary,
-// underscores, a leading "+", a leading/trailing dot) are normalised in-house.
+// between block and flow style) are not preserved. An [io.Reader] source is fully buffered.
+// Numbers keep the digits the document wrote wherever JSON spells the number the same way, so
+// a value JSON can carry whole is not rounded on the way through.
 //
 // The zero value is not usable: construct with [New] / [NewWithBytes] or rebind an existing
 // instance with [YL.ResetWithReader] / [YL.ResetWithBytes].
@@ -40,14 +39,8 @@ type YL struct {
 	built bool   // whether toks has been built for the current input
 	err   error  // sticky lexer error state
 
-	// lineStarts holds the byte offset of each source line and lineASCII whether that line is
-	// free of multi-byte runes, together turning a (line, column) pair back into a byte offset.
-	// Build-time transient (nil outside build). See walk.go:byteOffset.
-	lineStarts []int
-	lineASCII  []bool
-
 	// bomBytes is 3 when the input opened with a UTF-8 byte order mark, which is stripped
-	// before parsing and added back to reported positions. See walk.go:build.
+	// before parsing and added back to reported positions. See build.go.
 	bomBytes int
 
 	// snapshot of the most-recently-returned token, feeding Offset/IndentLevel/Line/Column
@@ -57,13 +50,6 @@ type YL struct {
 	trackPtr  bool
 	ptr       expressions.Pointer
 	ptrFrames []ptrFrame
-
-	// build-time transient state (nil outside build): anchor table and the two alias-cycle
-	// guards — the set of anchors currently being expanded, and the set of "<<" merge sources
-	// whose entries are currently being flattened. See walk.go.
-	anchors   map[string]ast.Node
-	expanding map[string]bool
-	merging   map[ast.Node]bool
 }
 
 // emit is one entry in the materialised token stream: the token plus the source position
@@ -78,8 +64,8 @@ type emit struct {
 
 // New returns a YAML lexer consuming from an [io.Reader].
 //
-// The reader is fully read and buffered before parsing (goccy has no streaming parser), so
-// there is no benefit in wrapping it with a buffered reader. To bound how many bytes are
+// The reader is fully read and buffered before parsing, so there is no benefit in wrapping it
+// with a buffered reader. To bound how many bytes are
 // consumed from an untrusted reader, wrap it with [io.LimitReader].
 func New(r io.Reader, opts ...Option) *YL {
 	l := &YL{}

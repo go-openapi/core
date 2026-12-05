@@ -64,7 +64,7 @@ func BorrowLexerWithReader(r io.Reader, opts ...Option) (*YL, func()) {
 // Calling it more than once panics.
 //
 // What the pool amortizes is the YL and the capacity of its token slice, NOT the parse: lexing hands the source to
-// goccy/go-yaml, which builds a fresh AST every time. Borrowing therefore lowers the allocation count of a
+// go-yaml, which reads the document again every time. Borrowing therefore lowers the allocation count of a
 // repeated lex, it does not bring it to zero the way [github.com/go-openapi/core/json/lexers/default-lexer]'s pool
 // does.
 func BorrowLexerWithBytes(data []byte, opts ...Option) (*YL, func()) {

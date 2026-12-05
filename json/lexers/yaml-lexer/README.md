@@ -4,9 +4,10 @@ A lexer that reads **YAML** and emits the **same JSON-compatible token stream** 
 [default JSON lexer](../default-lexer), so every consumer built on `json/lexers` (the
 `json.Document` builder, validators, code generators) works on YAML sources unchanged.
 
-It is a thin, correctness-first layer on top of
-[`goccy/go-yaml`](https://github.com/goccy/go-yaml): parse the whole document into an AST,
-then walk it into `token.T` values in document order.
+It reads the document with [`go-openapi/go-yaml`](https://github.com/go-openapi/go-yaml),
+whose `codec.ToJSONTokens` hands over the JSON a YAML document holds the same values as, one
+token at a time as the parse reaches it. This package maps those to `token.T`, copies the
+position, and enforces the circuit breakers.
 
 ```go
 l := lexer.NewWithBytes([]byte("a: 1\nb: [true, null]"))
@@ -18,79 +19,94 @@ if !l.Ok() { /* l.Err() */ }
 
 ## What it is (and is not)
 
-1. **Same tokens as the JSON lexer.** The output is the exact stream the semantic JSON
-   lexer `L` would produce for the equivalent JSON — object/array delimiters, keys and
-   scalar values, with `:` and `,` **always elided**. `IndentLevel()` matches `L` too. This
-   is verified by a differential test: for any JSON document, `YL(json) == L(json)`.
+1. **Same tokens as the JSON lexer.** The output is the exact stream the semantic JSON lexer
+   `L` produces for the equivalent JSON — object/array delimiters, keys and scalar values,
+   with `:` and `,` **always elided**. `IndentLevel()` matches `L` too. A differential test
+   asserts `YL(json) == L(json)` over a JSON corpus, and the fuzzer asserts it for arbitrary
+   inputs both lexers accept.
 
 2. **Semantic only.** String and key values are decoded. There is **no verbatim variant**:
-   faithfully round-tripping YAML (comments, tags, block-vs-flow style, anchors) from tokens
-   alone is out of scope.
+   round-tripping YAML from tokens alone — comments, tags, block-vs-flow style, anchors — is
+   a different problem and out of scope here.
 
-3. **Numbers stay unconverted.** A number whose YAML spelling is already a valid JSON number
-   is emitted **verbatim** (no float/int round-trip, no loss of precision). YAML-only
-   spellings are normalized in-house (see below), never through goccy's numeric conversion.
+3. **Numbers keep the digits the document wrote**, wherever JSON spells the number the same
+   way, so a value JSON carries whole is not rounded on the way through:
+   `0.1234567890123456789012345` arrives with all of its digits. A spelling JSON has no
+   production for is converted rather than copied — see the table below.
 
-4. **Buffered, not streaming.** An `io.Reader` is accepted but fully read before parsing
-   (goccy has no streaming parser). There is therefore no benefit in wrapping the reader.
+4. **YAML 1.2, with merge keys.** Scalars resolve under the 1.2 core schema. `WithMergeKeys`
+   is passed to the parser so a bare `<<` still folds, which 1.1 defines and 1.2 does not;
+   reading the whole document as 1.1 to get that would take `0100` as 64 and `yes` as true
+   with it.
 
-5. **No performance contract.** Sitting on goccy, YL does not chase the throughput/zero-alloc
-   guarantees of the JSON lexer. It optimizes for correctness and clarity.
+5. **Buffered, not streaming.** An `io.Reader` is read in full before parsing, so wrapping it
+   with a buffered reader gains nothing.
 
 ## Options
 
 | Option | Effect |
 |---|---|
-| `WithMaxContainerStack(n)` | Circuit breaker on nesting depth (also bounds the recursive walk). |
+| `WithMaxContainerStack(n)` | Circuit breaker on nesting depth. |
 | `WithMaxValueBytes(n)` | Circuit breaker on the size of a single scalar. |
-| `WithMaxTokens(n)` | Circuit breaker on the total token count — the **billion-laughs** defense for alias expansion (neither of the two above bounds exponential fan-out). |
-| `WithJSONPointer(true)` | Track the RFC 6901 pointer of the current token, exposed as an [`expressions.Pointer`](../../expressions) via `JSONPointer()`. Off by default; allocates when on. |
+| `WithMaxTokens(n)` | Circuit breaker on the total token count — the **billion-laughs** defense for alias expansion. Neither of the two above bounds exponential fan-out; this does. |
+| `WithJSONPointer(true)` | Track the RFC 6901 pointer of the current token, exposed as an [`expressions.Pointer`](../../expressions) via `JSONPointer()`. Off by default; costs about 1% of the bytes a lex allocates and no measurable time. |
 
 The lexer implements `json/lexers.Lexer` and is poolable (`Reset` / `ResetWithBytes` /
 `ResetWithReader`).
 
 ## YAML → JSON mapping decisions
 
-YAML is a superset of JSON, so several constructs need a defined projection. The rationale
-for each is in **[DESIGN.md](DESIGN.md)**; in short:
+go-yaml settles most of these and this package inherits the answer; the reasoning is in
+**[DESIGN.md](DESIGN.md)**.
 
-- **Numbers** — raw when already valid JSON; hex/octal/binary/underscore/`+`/leading- or
-  trailing-dot normalized in-house via `math/big` (exact, overflow-safe); a **plain** scalar
-  that is a JSON number is promoted to a number (works around goccy typing `1e3` and
-  over-large integers as strings).
-- **Anchors & aliases** — resolved: an alias is expanded to its anchored value inline,
-  guarded against cycles and (via `WithMaxTokens`) against billion-laughs.
-- **Merge keys (`<<`)** — resolved into the parent mapping (explicit keys win; among merges
-  the earlier wins).
-- **Tags** — `!!str` / `!!null` / `!!bool` coerce the value; other tags (incl. `!!int` /
-  `!!float` and custom application tags) are stripped and the underlying value emitted.
-- **Duplicate map keys** — rejected (goccy's default).
-- **Multiple documents (`---`)** — rejected: a JSON token stream has a single root.
-- **`.inf` / `-.inf` / `.nan`** — rejected: no JSON representation.
-- **Non-string keys** — scalar keys coerced to strings; complex (`? …`) keys rejected.
-- **Empty document** — a single `null` token.
+| construct | what a token stream gets |
+|---|---|
+| **Numbers** | the source digits where JSON spells the number the same way; `0x1F` → `31`; `.5` → `0.5`; `5.` → `5.0`; `-0` keeps its sign |
+| **1.1-only integers** | `0b101` and `1_000` resolve to no 1.2 type and stand as strings; `012` is the decimal 12, not octal 10 |
+| **Anchors and aliases** | expanded inline, at the position the **alias** stands; a cycle is refused by the parser |
+| **Merge keys `<<`** | folded into the mapping. An own key beats a merged one and an earlier merge beats a later one; the merged members arrive **after** the mapping's own |
+| **Tags** | the eight scalar-type tags say what the value is: `!!int "3"` → `3`, `!!float 12` → `12.0`, `!!str 1` → `"1"`, `!!timestamp 2001-12-14` → the RFC 3339 instant, `!!binary aGVsbG8=` → the array `[104,101,108,108,111]`. `!!seq`, `!!map`, `!!set`, `!!omap` and any tag an application defines are stripped and the node emitted |
+| **Duplicate keys** | refused, naming both positions: *mapping key "a" already defined at [1:1]* |
+| **Multiple documents** | refused — a JSON token stream has one root |
+| **`.inf` / `-.inf` / `.nan`** | refused — JSON has no number for them |
+| **Non-string keys** | scalar keys become their string form (`123:` → key `"123"`); a collection key is refused |
+| **Empty document** | one `null` token, at line 1 column 1 |
+| **A byte order mark** | stripped at the start of the stream; refused inside a line, where the grammar puts no such character |
 
 ## Caveats
 
-- **Positions on expanded content.** `Offset` / `Line` / `Column` for tokens produced by
-  expanding an alias or a merge key point at the anchor **definition** site (expansion
-  re-walks the original node), not the usage site.
-- **Block-style delimiters share a position with their contents.** A block collection has no
-  `{` / `[` characters to point at, so its opening and closing delimiters report the span of
-  what they enclose — the first and last token inside. Order positions by *non-decreasing*,
-  not strictly increasing. Flow-style delimiters report their own real characters.
 - **`Offset` is not the same quantity as `L.Offset`.** `YL.Offset` is the 0-based byte offset
-  at which the token *starts*, so `src[Offset()]` is its first byte. The JSON lexer's `L.Offset`
-  is a consumption cursor that points *past* the token it just returned. Do not assume code
-  moving between the two lexers can keep the same arithmetic.
-- **Invalid UTF-8 in strings.** The JSON lexer `L` rejects unescaped control characters, but
-  does *not* validate UTF-8 well-formedness — it passes malformed high bytes (e.g. a lone
-  `0xA2`) through raw. goccy instead replaces them with U+FFFD. This is the one place the two
-  token streams legitimately differ (so the differential fuzz oracle is gated on valid UTF-8).
-- **Parse time.** YL inherits goccy's parser characteristics; bound untrusted input with
-  `io.LimitReader` and `WithMaxContainerStack`.
+  at which the token *starts*, so `src[Offset()]` is its first byte. The JSON lexer's
+  `L.Offset` is a consumption cursor pointing *past* the token it just returned. Code moving
+  between the two must not keep the same arithmetic.
+- **A block collection's delimiters have no characters to point at.** Its opener reports the
+  collection's own first token — the `-` of a block sequence, the first key of a block
+  mapping — and its closer the last token it encloses. Order positions by *non-decreasing*,
+  not strictly increasing. Flow-style `{}` and `[]` report their own real characters.
+- **A tagged scalar reports a column one short of its offset.** `!!str k` gives `k` offset 6,
+  which is right, and column 6, where `k` is the seventh character. The offset is the one to
+  slice with. Filed against go-yaml.
+- **Parse time.** Bound untrusted input with `io.LimitReader`, `WithMaxContainerStack` and
+  `WithMaxTokens`.
+
+## Performance
+
+Measured on an AMD Ryzen 7 5800X with `-count=5`, against the previous
+[`goccy/go-yaml`](https://github.com/goccy/go-yaml) engine, over the block-style corpus in
+`testdata/workloads` (`go test -run '^$' -bench BenchmarkYL -benchmem`):
+
+| | sec/op | throughput | B/op | allocs/op |
+|---|---|---|---|---|
+| geomean | **-38.4%** | **+62.3%** | **-72.0%** | **-91.7%** |
+
+Every row at `p=0.008`. One document separates the two by more than a factor: the minified
+`citm_catalog`, one long flow collection, took the old engine 16.0 s and takes this one
+69 ms.
+
+`BenchmarkYLPointer` prices `WithJSONPointer` separately, and `BenchmarkYLCorpus` reads the
+JSON corpus as YAML so both engines see identical bytes.
 
 ## Design
 
-For the layering, the walker, the number-recognition rule, anchor/merge resolution and the
+For the layering, what this package keeps and what go-yaml decides, the error mapping and the
 security model, see the companion **[DESIGN.md](DESIGN.md)**.

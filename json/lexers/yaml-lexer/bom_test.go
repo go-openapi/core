@@ -18,7 +18,7 @@ import (
 
 // A leading UTF-8 byte order mark.
 //
-// YAML 1.2 allows a document to be prefixed by a BOM, and it is not content. goccy does not
+// YAML 1.2 allows a document to be prefixed by a BOM, and it is not content. go-yaml does not
 // strip it, and the consequence is not a dirty value but a different parse: the mark becomes the
 // first character of the first token, so "<BOM>{}" comes back as the SCALAR "<BOM>{}" instead of
 // an empty mapping. YL therefore strips it before parsing (walk.go:stripBOM).
@@ -90,18 +90,48 @@ func TestLeadingBOMMatchesTheJSONLexer(t *testing.T) {
 
 // TestBOMOnlyAtTheStart pins the boundary: U+FEFF anywhere else is an ordinary character.
 func TestBOMOnlyAtTheStart(t *testing.T) {
-	t.Run("inside a scalar", func(t *testing.T) {
-		assert.Equal(
-			t,
-			[]string{"delimiter()", "key(a)", "string(" + bomPrefix + "x)", "delimiter()"},
-			lexKinds(t, "a: "+bomPrefix+"x\n"),
-		)
+	t.Run("inside a scalar is refused", func(t *testing.T) {
+		// c-byte-order-mark appears in l-document-prefix and nowhere else, so a mark
+		// inside a line is not a character a node may hold. The old parser read it as content;
+		// go-yaml refuses the document.
+		l := yamllexer.NewWithBytes([]byte("a: " + bomPrefix + "x\n"))
+		for range l.Tokens() { //nolint:revive // the error state is what is under test
+		}
+		assert.Error(t, l.Err())
 	})
 
-	t.Run("doubled: the second is content", func(t *testing.T) {
+	t.Run("doubled: both marks are prefix", func(t *testing.T) {
+		// Two productions settle it. l-yaml-stream ::= l-document-prefix* stars the prefix,
+		// so a stream takes any number of marks before its first document -- reading
+		// l-document-prefix ::= c-byte-order-mark? l-comment* as a stream rule is the
+		// mistake, since it governs one prefix. And nb-char ::= c-printable - b-char -
+		// c-byte-order-mark keeps a mark out of a plain scalar, so "\ufeff0" cannot be
+		// written as one at all.
+		//
+		// goccy and libfyaml both answer string(\ufeff0) here, and libfyaml reaches it by
+		// accepting "0\ufeff0" as a plain scalar, which nb-char refuses.
 		got := lexKinds(t, bomPrefix+bomPrefix+"0")
-		assert.Equal(t, []string{"string(" + bomPrefix + "0)"}, got,
-			"only ONE leading mark is a prefix; the second belongs to the scalar")
+		assert.Equal(t, []string{"number(0)"}, got,
+			"a stream takes any number of leading marks, and none of them is content")
+	})
+
+	t.Run("doubled: the offset still lands on the caller's bytes", func(t *testing.T) {
+		// stripBOM takes one mark off and the parser takes the rest, so the bytes this
+		// package adds back and the offset go-yaml reports are counted against different
+		// prefixes. They compose: src[Offset()] is the token either way.
+		src := bomPrefix + bomPrefix + "k: v"
+
+		l := yamllexer.NewWithBytes([]byte(src))
+		for tok := range l.Tokens() {
+			if !tok.IsKey() && !tok.IsScalar() {
+				continue
+			}
+			at := l.Offset()
+			text := string(tok.Value())
+			require.LessOrEqual(t, at+uint64(len(text)), uint64(len(src)))
+			assert.Equalf(t, text, src[at:at+uint64(len(text))], "%s at %d", tok.Kind(), at)
+		}
+		assert.NoError(t, l.Err())
 	})
 }
 
@@ -123,7 +153,7 @@ func lexKinds(t *testing.T, src string) []string {
 }
 
 // TestOffsetAddressesTheSource pins that Offset is a 0-based index into the caller's bytes: the
-// token's first byte is src[Offset()]. goccy counts from 1, so the walk converts; the property
+// token's first byte is src[Offset()]. go-yaml reports that offset directly; the property
 // asserted here is the one consumers rely on (slicing the source), not the conversion.
 //
 // Note this deliberately does NOT match L.Offset, which is a consumption cursor pointing past the
@@ -134,11 +164,11 @@ func TestOffsetAddressesTheSource(t *testing.T) {
 		"a:\n  - 10\n  - twenty\n",
 		"{a: 1, bb: 22}\n",
 		"\ufeffabc: 1\n", // with a BOM, offsets stay on the caller's bytes
-		"# lead\nk: v\n", // goccy #856: its own offset is short by one per comment line
+		"# lead\nk: v\n", // the old parser lost one offset per preceding comment line
 		"# c1\n# c2\nk: v\n",
 		"a: 1 # trailing\nb: 2\n",
 		"a:\n  # inner\n  b: 2\n",
-		"é: 1\nb: 2\n", // multi-byte runes: goccy's offset counts runes, not bytes
+		"é: 1\nb: 2\n", // multi-byte runes: the old parser counted runes, not bytes
 		"k: héllo wörld\nb: 2\n",
 		"ключ: значение\nb: 2\n",
 		"k: \U0001F600\nlonger: 2\n", // outside the BMP: 4 bytes, one column

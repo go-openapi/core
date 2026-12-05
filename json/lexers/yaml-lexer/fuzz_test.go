@@ -185,7 +185,7 @@ func FuzzYL(f *testing.F) {
 		"e: &b\n  a: 1\n  <<: *b\n  c: 3\n",
 		"e: &b\n  <<: [*b]\n",
 		"a: &x\n  - *x\n",
-		// a leading UTF-8 BOM is a document prefix, not content. goccy does not strip it, so it
+		// a leading UTF-8 BOM is a document prefix, not content. The parser does not strip it, so it
 		// used to become the first character of the first token and change the parse outright:
 		// "<BOM>{}" came back as a SCALAR. Caught by the JSON-subset differential, since L does
 		// consume a leading BOM.
@@ -199,7 +199,7 @@ func FuzzYL(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		// Keep goccy away from fatal (unrecoverable) deep-recursion overflow; the fuzzer's
+		// Keep the parser away from fatal (unrecoverable) deep-recursion overflow; the fuzzer's
 		// interesting inputs for OUR logic are small.
 		if len(data) > 64<<10 {
 			t.Skip()
@@ -241,7 +241,7 @@ func FuzzYL(f *testing.F) {
 			}
 		}
 
-		// Positions stay inside the caller's buffer. Offset is DERIVED from goccy's line/column
+		// Positions stay inside the caller's buffer. Offset comes from go-yaml's own byte offset
 		// (see walk.go:byteOffset) rather than taken from its Position.Offset, so it is arithmetic
 		// of ours over adversarial input -- exactly what a fuzzer should be pointed at. A caller
 		// slicing the source with it must never be handed an out-of-range index.
@@ -263,7 +263,7 @@ func FuzzYL(f *testing.F) {
 
 		// JSON-subset differential (only for valid UTF-8, and only when both accept).
 		// On INVALID UTF-8 inside a string the two libraries legitimately differ: the JSON
-		// lexer passes the raw bytes through, while goccy replaces them with U+FFFD. That is
+		// lexer passes the raw bytes through, while the YAML scanner replaces them with U+FFFD. That is
 		// a decoding-policy difference, not a grammar divergence, so it is out of scope here.
 		if !utf8.Valid(data) {
 			return

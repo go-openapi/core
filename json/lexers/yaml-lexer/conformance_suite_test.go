@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goccy/go-yaml"
+	yaml "github.com/go-openapi/go-yaml/codec"
 )
 
 // tabRun matches the suite's rendering of a hard tab: "»" preceded by any number of em-dashes used to show its
@@ -130,7 +130,7 @@ func loadSuiteFrom(t *testing.T, dir string) []suiteCase {
 			t.Fatalf("cannot read %s: %v", e.Name(), rerr)
 		}
 
-		// normalise before parsing: a CRLF fixture would otherwise reach goccy as a different document, and
+		// normalise before parsing: a CRLF fixture would otherwise reach the parser as a different document, and
 		// whether a block scalar keeps or drops the CR is not something to depend on
 		data = []byte(normalizeLineEndings(string(data)))
 

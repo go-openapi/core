@@ -109,9 +109,14 @@ func TestYAMLGolden(t *testing.T) {
 		{"decimal-int", "v: 123", []string{"D:{", "K:v", "N:123", "D:}"}},
 		{"hex", "v: 0x1F", []string{"D:{", "K:v", "N:31", "D:}"}},
 		{"octal-0o", "v: 0o17", []string{"D:{", "K:v", "N:15", "D:}"}},
-		{"octal-legacy", "v: 012", []string{"D:{", "K:v", "N:10", "D:}"}},
-		{"binary", "v: 0b101", []string{"D:{", "K:v", "N:5", "D:}"}},
-		{"underscore", "v: 1_000", []string{"D:{", "K:v", "N:1000", "D:}"}},
+		// The next three are YAML 1.1 integer spellings, and the 1.2 core schema has no
+		// production for any of them: "012" is the decimal 12 rather than octal 10, and
+		// "0b101" and "1_000" resolve to no scalar type at all, so they stand as the
+		// strings the document wrote. Reading the document as 1.1 to get the old answers
+		// would take "yes" as true and "1:30" as 90 with them.
+		{"octal-legacy", "v: 012", []string{"D:{", "K:v", "N:12", "D:}"}},
+		{"binary", "v: 0b101", []string{"D:{", "K:v", "S:0b101", "D:}"}},
+		{"underscore", "v: 1_000", []string{"D:{", "K:v", "S:1_000", "D:}"}},
 		{"plus", "v: +5", []string{"D:{", "K:v", "N:5", "D:}"}},
 		{"lead-dot", "v: .5", []string{"D:{", "K:v", "N:0.5", "D:}"}},
 		{"trail-dot", "v: 5.", []string{"D:{", "K:v", "N:5.0", "D:}"}},
@@ -135,12 +140,17 @@ func TestYAMLGolden(t *testing.T) {
 		{"empty-block-value-is-null", "v:", []string{"D:{", "K:v", "null", "D:}"}},
 		// D5 merge keys
 		{
+			// A "<<" contributes its members after the ones the mapping writes itself,
+			// whatever their order in the document. The mapping's own key beats a merged
+			// one, and which keys it holds is not known until it closes, so the merged
+			// members cannot be placed where the "<<" stands. go-yaml's decoder and its
+			// ToJSON converter both order a merge this way.
 			"merge-simple",
 			"base: &b\n  a: 1\n  b: 2\nderived:\n  <<: *b\n  c: 3",
 			[]string{
 				"D:{",
 				"K:base", "D:{", "K:a", "N:1", "K:b", "N:2", "D:}",
-				"K:derived", "D:{", "K:a", "N:1", "K:b", "N:2", "K:c", "N:3", "D:}",
+				"K:derived", "D:{", "K:c", "N:3", "K:a", "N:1", "K:b", "N:2", "D:}",
 				"D:}",
 			},
 		},

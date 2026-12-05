@@ -22,36 +22,13 @@ func conformanceXFail() map[string]string {
 		// The suite's json field for these holds several JSON values in sequence. Out of scope until the
 		// ND-JSON work lands (see the lexers README roadmap), at which point they become an NDJSON mode.
 		// ---------------------------------------------------------------------------------------------------
-		"27NA":   "multiple documents",
-		"2LFX":   "multiple documents",
-		"6CK3":   "multiple documents",
-		"6LVF":   "multiple documents",
-		"BEC7":   "multiple documents",
-		"C4HZ":   "multiple documents",
-		"CC74":   "multiple documents",
-		"DK95/7": "multiple documents",
-		"MUS6/2": "multiple documents",
-		"P76L":   "multiple documents",
-		"RTP8":   "multiple documents",
-		"U3C3":   "multiple documents",
-		"Z9M4":   "multiple documents",
-		"ZYU8":   "multiple documents",
 
 		// ---------------------------------------------------------------------------------------------------
 		// 2. Invalid documents we ACCEPT (9). Real conformance bugs, and the most valuable group: we are more
 		// permissive than YAML allows, mostly around flow collections, comments and tabs. Inherited from the
-		// underlying goccy parser rather than introduced by our walk, so each needs to be confirmed against
-		// goccy upstream before we decide whether to pre-validate ourselves.
+		// underlying parser rather than introduced by this package, so each needs confirming against
+		// go-yaml before we decide whether to pre-validate ourselves.
 		// ---------------------------------------------------------------------------------------------------
-		"9C9N":   "we accept an invalid document",
-		"9JBA":   "we accept an invalid document",
-		"CVW2":   "we accept an invalid document",
-		"G5U8":   "we accept an invalid document",
-		"QB6E":   "we accept an invalid document",
-		"SU5Z":   "we accept an invalid document",
-		"U99R":   "we accept an invalid document",
-		"Y79Y/3": "we accept an invalid document",
-		"YJV2":   "we accept an invalid document",
 
 		// ---------------------------------------------------------------------------------------------------
 		// 3. Accepted, but the token stream differs from the expected JSON (6). Semantic divergences in how a
@@ -66,16 +43,11 @@ func conformanceXFail() map[string]string {
 		"RR7F":   "fixture defect (yaml-test-suite#179): its json contradicts its own event stream",
 		"565N":   "token stream differs from the expected JSON",
 		"L24T/1": "token stream differs from the expected JSON",
-		"LE5A":   "token stream differs from the expected JSON",
-		"S4JQ":   "token stream differs from the expected JSON",
 		"UGM3":   "token stream differs from the expected JSON",
 
 		// ---------------------------------------------------------------------------------------------------
 		// 4. Valid documents rejected by the underlying parser (3). goccy fails to parse these at all, so the
 		// fix is upstream (or a pre-pass of our own).
 		// ---------------------------------------------------------------------------------------------------
-		"4MUZ/2": "goccy fails to parse a valid document",
-		"DK95/4": "goccy fails to parse a valid document",
-		"VJP3/1": "goccy fails to parse a valid document",
 	}
 }
