@@ -4,11 +4,11 @@ go 1.26.0
 
 require (
 	github.com/go-openapi/core/json v0.0.5
-	github.com/go-openapi/go-yaml v0.0.4
-	github.com/go-openapi/swag/pools v0.29.3
+	github.com/go-openapi/go-yaml v0.0.5
+	github.com/go-openapi/swag/pools v0.30.0
 	github.com/go-openapi/testify/v2 v2.8.2
 )
 
-require github.com/go-openapi/swag/conv v0.29.3 // indirect
+require github.com/go-openapi/swag/conv v0.30.0 // indirect
 
 replace github.com/go-openapi/core/json => ../..
