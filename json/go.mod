@@ -3,7 +3,7 @@ module github.com/go-openapi/core/json
 go 1.26.0
 
 require (
-	github.com/go-openapi/swag/conv v0.30.0
-	github.com/go-openapi/swag/pools v0.30.0
-	github.com/go-openapi/testify/v2 v2.8.2
+	github.com/go-openapi/swag/conv v0.30.1
+	github.com/go-openapi/swag/pools v0.30.1
+	github.com/go-openapi/testify/v2 v2.9.0
 )
