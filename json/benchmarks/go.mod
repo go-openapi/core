@@ -7,7 +7,7 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68
 	github.com/go-openapi/core/json v0.0.5
 	github.com/go-openapi/swag/pools v0.31.0
-	github.com/go-openapi/testify/v2 v2.9.0
+	github.com/go-openapi/testify/v2 v2.9.1
 	github.com/mailru/easyjson v0.9.2
 	github.com/pkg/profile v1.7.0
 )
