@@ -241,7 +241,7 @@ func (w *commonWriter[T]) RawCopy(r io.Reader) {
 	}
 
 	for {
-		n, err := r.Read(buf)
+		n, err := readSome(r, buf)
 		if err != nil && !errors.Is(err, io.EOF) {
 			w.jw.SetErr(err)
 
@@ -255,7 +255,7 @@ func (w *commonWriter[T]) RawCopy(r io.Reader) {
 			}
 		}
 
-		if n == 0 || (err != nil && errors.Is(err, io.EOF)) {
+		if err != nil { // io.EOF
 			break
 		}
 	}
@@ -276,7 +276,7 @@ func (w *commonWriter[T]) StringCopy(r io.Reader) {
 	buf := bufHolder.Slice()
 
 	for {
-		n, err := r.Read(buf)
+		n, err := readSome(r, buf)
 		if err != nil && !errors.Is(err, io.EOF) {
 			w.jw.SetErr(err)
 
@@ -324,12 +324,12 @@ func (w *commonWriter[T]) StringCopy(r io.Reader) {
 				var single [utf8.UTFMax]byte
 				copy(single[:], remainder)
 
-				// Read exactly the missing bytes of the split rune. io.ReadFull tolerates
+				// Read exactly the missing bytes of the split rune. readFull tolerates
 				// short reads (e.g. a reader that yields one byte at a time) and only fails
 				// when the input ends before the rune is complete.
 				// Note: this must not clobber the outer loop's n/err, which drive termination.
-				if _, rerr := io.ReadFull(r, single[notWritten:runeSize]); rerr != nil {
-					if errors.Is(rerr, io.EOF) || errors.Is(rerr, io.ErrUnexpectedEOF) {
+				if rerr := readFull(r, single[notWritten:runeSize]); rerr != nil {
+					if errors.Is(rerr, io.EOF) {
 						// the input ended inside the sequence: it is truncated, not merely split
 						if !w.finishRemainder(remainder) {
 							return
@@ -361,7 +361,7 @@ func (w *commonWriter[T]) StringCopy(r io.Reader) {
 			}
 		}
 
-		if n == 0 || (err != nil && errors.Is(err, io.EOF)) {
+		if err != nil { // io.EOF
 			break
 		}
 	}
@@ -648,14 +648,14 @@ func (w *commonWriter[T]) rawCopyValidated(r io.Reader, buf []byte) {
 
 	carry := 0
 	for {
-		n, err := r.Read(buf[maxCarry:])
+		n, err := readSome(r, buf[maxCarry:])
 		if err != nil && !errors.Is(err, io.EOF) {
 			w.jw.SetErr(err)
 
 			return
 		}
 
-		atEOF := n == 0 || (err != nil && errors.Is(err, io.EOF))
+		atEOF := err != nil
 		chunk := buf[maxCarry-carry : maxCarry+n]
 
 		idx := utf8x.FirstInvalid(chunk)
